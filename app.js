@@ -410,17 +410,18 @@ function renderList() {
   }
 
   const g = listGroups(games, statusOf, todayISO());
-  const group = (title, entries, collapsed = false) => {
+  const group = (title, entries, collapsed = false, key = '') => {
     if (!entries.length) return '';
+    const attr = key ? ` data-group="${key}"` : '';
     const head = `${escapeHtml(title)} <span class="count">${entries.length}</span>`;
     const rows = `<div class="rows">${entries.map(listRowHTML).join('')}</div>`;
     return collapsed
-      ? `<details class="day"><summary class="day-head">${head}</summary>${rows}</details>`
-      : `<section class="day"><div class="day-head">${head}</div>${rows}</section>`;
+      ? `<details class="day"${attr}><summary class="day-head">${head}</summary>${rows}</details>`
+      : `<section class="day"${attr}><div class="day-head">${head}</div>${rows}</section>`;
   };
 
   return group('Me interesa · ya a la venta', g.released)
-    + group('Me interesa · próximamente', g.upcoming)
+    + group('Me interesa · próximamente', g.upcoming, false, 'upcoming')
     + group('Reservado', g.reserved)
     + group('Comprado', g.bought, true);
 }
@@ -801,9 +802,21 @@ const IS_IOS = /iP(hone|ad|od)/.test(navigator.platform) ||
   });
 }
 
+// Mi lista: saltar al primer juego de "Me interesa · próximamente".
+function scrollToUpcoming() {
+  const target = document.querySelector('#content [data-group="upcoming"]');
+  if (!target) return; // no hay ninguno próximo: nos quedamos donde estamos
+  showTopbar(800);
+  const headerH = document.querySelector('.topbar')?.offsetHeight ?? 0;
+  const y = target.getBoundingClientRect().top + window.scrollY - headerH - 8;
+  window.scrollTo({ top: y, behavior: 'smooth' });
+}
+
 // Volver al mes actual y saltar al próximo lanzamiento. Si ya está
 // cargado, basta con desplazarse: no hace falta volver a pedirlo.
+// En Mi lista, salta a los próximos juegos.
 document.getElementById('today').addEventListener('click', () => {
+  if (state.section === 'list') { scrollToUpcoming(); return; }
   const now = new Date();
   if (monthKey(state.date) === monthKey(now) && loadedMonth === monthKey(now)) {
     if (state.view === 'agenda') scrollToNextRelease();
@@ -830,6 +843,8 @@ document.querySelectorAll('[data-section]').forEach((b) => {
     state.section = b.dataset.section;
     document.body.dataset.section = state.section;
     setPressed('[data-section]', b);
+    document.getElementById('today').setAttribute('aria-label',
+      state.section === 'list' ? 'Ir a los próximos juegos' : 'Ir al mes actual');
     window.scrollTo(0, 0);
     if (state.section === 'list') {
       loadList();
