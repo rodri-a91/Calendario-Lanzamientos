@@ -242,6 +242,17 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 .sheet-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 16px; }
 .sheet-summary { margin: 12px 0 0; font-size: 14px; }
 .sheet-note { margin: 16px 0 0; font-size: 13px; color: var(--muted); }
+.trailer { margin-top: 14px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #000; }
+.trailer button, .trailer iframe { display: block; width: 100%; height: 100%; border: 0; padding: 0; }
+.trailer button { position: relative; background: none; cursor: pointer; }
+.trailer button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.trailer img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.play-icon {
+  position: absolute; inset: 0; margin: auto; width: 64px; height: 64px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; padding-left: 3px;
+  background: rgba(0, 0, 0, 0.65); color: #fff; transition: background .15s;
+}
+.trailer button:hover .play-icon, .trailer button:focus-visible .play-icon { background: #c4302b; }
 .shots { display: flex; gap: 8px; margin-top: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
 .shots a { flex: none; scroll-snap-align: start; }
 .shots img { display: block; height: 130px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: var(--surface-2); }

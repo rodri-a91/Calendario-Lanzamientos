@@ -606,14 +606,27 @@ function closeSheet() {
 sheet.addEventListener('close', () => {
   sheetId = null;
   document.documentElement.classList.remove('sheet-open');
+  document.querySelector('#sheet-body .trailer iframe')?.remove(); // si no, el vídeo sigue sonando
 });
 
 sheet.addEventListener('click', (e) => {
   // Fondo (el propio <dialog>, fuera de su contenido) o la ✕
   if (e.target === sheet || e.target.closest('#sheet-close')) { closeSheet(); return; }
+  const play = e.target.closest('button[data-trailer]');
+  if (play) { playTrailer(play); return; }
   const btn = e.target.closest('button[data-action]');
   if (btn) handleStatusClick(btn);
 });
+
+// Cambia la miniatura por el reproductor (youtube-nocookie: sin cookies hasta darle a play)
+function playTrailer(btn) {
+  const iframe = document.createElement('iframe');
+  iframe.src = `https://www.youtube-nocookie.com/embed/${btn.dataset.trailer}?autoplay=1&playsinline=1&rel=0`;
+  iframe.title = 'Tráiler';
+  iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+  iframe.allowFullscreen = true;
+  btn.replaceWith(iframe);
+}
 
 // Rueda del ratón sobre las capturas: mueve la tira en horizontal.
 // Si el gesto ya es horizontal (trackpad) o la tira está en un extremo,
@@ -635,7 +648,23 @@ function renderSheet() {
   // Repintar destruye los botones: devolvemos el foco al mismo
   const focused = document.activeElement?.closest?.('#sheet-body button[data-action]');
   const body = document.getElementById('sheet-body');
-  body.innerHTML = sheetHTML(game, detailsById.get(sheetId));
+  const html = sheetHTML(game, detailsById.get(sheetId));
+  // Si el tráiler se está viendo, lo dejamos en su sitio y cambiamos lo de
+  // alrededor: sacar un iframe del DOM (aunque sea para volver a meterlo)
+  // lo recarga y el vídeo vuelve al principio.
+  const playing = body.querySelector('.trailer iframe')?.parentElement;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html;
+  const slot = tmp.querySelector(':scope > .trailer');
+  if (playing && slot && slot.dataset.video === playing.dataset.video) {
+    const nodes = [...tmp.childNodes];
+    const i = nodes.indexOf(slot);
+    [...body.childNodes].forEach((n) => { if (n !== playing) n.remove(); });
+    playing.before(...nodes.slice(0, i));
+    playing.after(...nodes.slice(i + 1));
+  } else {
+    body.innerHTML = html;
+  }
   if (focused) body.querySelector(`button[data-action="${focused.dataset.action}"]`)?.focus();
 }
 
@@ -692,6 +721,16 @@ function sheetHTML(game, details) {
       html += `<div class="sheet-tags">${tags.map((t) => `<span class="chip">${escapeHtml(TRADUCCIONES[t] ?? t)}</span>`).join('')}</div>`;
     }
     if (details.summary) html += `<p class="sheet-summary">${escapeHtml(details.summary)}</p>`;
+    // Solo la miniatura: el reproductor de YouTube pesa y se carga al pulsar
+    if (details.trailer) {
+      const v = encodeURIComponent(details.trailer);
+      html += `<div class="trailer" data-video="${v}">
+        <button type="button" data-trailer="${v}" aria-label="Reproducir tráiler">
+          <img loading="lazy" src="https://i.ytimg.com/vi/${v}/hqdefault.jpg" alt="">
+          <span class="play-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>
+        </button>
+      </div>`;
+    }
     if (details.screenshots.length) {
       html += '<div class="shots">' + details.screenshots.map((id) =>
         `<a href="${img('t_1080p', id)}" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="${img('t_screenshot_med', id)}" alt="Captura de ${escapeHtml(game.name)}"></a>`
@@ -701,7 +740,8 @@ function sheetHTML(game, details) {
 
   const links = [];
   if (ok && details.trailer) {
-    links.push(`<a href="https://www.youtube.com/watch?v=${encodeURIComponent(details.trailer)}" target="_blank" rel="noopener noreferrer">Ver tráiler</a>`);
+    // Por si el vídeo no deja incrustarse
+    links.push(`<a href="https://www.youtube.com/watch?v=${encodeURIComponent(details.trailer)}" target="_blank" rel="noopener noreferrer">Abrir en YouTube</a>`);
   }
   const url = safeUrl(game.url);
   if (url) links.push(`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Ver en IGDB</a>`);
