@@ -615,6 +615,20 @@ sheet.addEventListener('click', (e) => {
   if (btn) handleStatusClick(btn);
 });
 
+// Rueda del ratón sobre las capturas: mueve la tira en horizontal.
+// Si el gesto ya es horizontal (trackpad) o la tira está en un extremo,
+// no hacemos nada y la ficha sigue haciendo scroll vertical normal.
+sheet.addEventListener('wheel', (e) => {
+  const shots = e.target.closest('.shots');
+  if (!shots || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+  const atStart = shots.scrollLeft <= 0;
+  const atEnd = shots.scrollLeft + shots.clientWidth >= shots.scrollWidth - 1;
+  if ((e.deltaY < 0 && atStart) || (e.deltaY > 0 && atEnd)) return;
+  e.preventDefault();
+  // scrollBy (no scrollLeft) para que el scroll-snap avance a la siguiente captura
+  shots.scrollBy({ left: e.deltaY, behavior: 'smooth' });
+}, { passive: false });
+
 function renderSheet() {
   const game = findGame(sheetId);
   if (!game) { closeSheet(); return; }
