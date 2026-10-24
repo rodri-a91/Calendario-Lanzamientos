@@ -45,28 +45,62 @@
   <section id="app" class="app hidden">
     <header class="topbar">
       <div class="topbar-row">
-        <span class="brand">Lanzamientos</span>
+        <span class="brand">
+          <!-- Logo: calendario con una cruceta de mando (fechas + videojuegos) -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="16" rx="3"/>
+            <path d="M8 3v4M16 3v4M3 10h18"/>
+            <path d="M12 13v5M9.5 15.5h5" stroke-width="2.2"/>
+          </svg>
+          Lanzamientos
+        </span>
         <div class="toggle" role="group" aria-label="Sección">
           <button data-section="calendar" class="active" aria-pressed="true">Calendario</button>
           <button data-section="list" aria-pressed="false">Mi lista</button>
         </div>
+        <button id="theme" class="ghost icon" aria-label="Activar modo noche"></button>
+        <button id="logout" class="ghost" aria-label="Cerrar sesión">Salir</button>
+      </div>
+      <!-- En Mi lista solo queda "Hoy": el resto es del calendario -->
+      <div class="topbar-row">
         <div class="month-nav">
           <button id="prev-month" class="calendar-only" aria-label="Mes anterior">‹</button>
           <input type="month" id="month-picker" class="month-picker calendar-only" aria-label="Elegir mes" />
           <button id="next-month" class="calendar-only" aria-label="Mes siguiente">›</button>
           <button id="today" aria-label="Ir al mes actual">Hoy</button>
         </div>
-        <button id="theme" class="ghost icon" aria-label="Activar modo noche"></button>
-        <button id="logout" class="ghost" aria-label="Cerrar sesión">Salir</button>
-      </div>
-      <div class="topbar-row calendar-only">
-        <div class="toggle" role="group" aria-label="Tipo de vista">
-          <button data-view="agenda" class="active" aria-pressed="true">Agenda</button>
-          <button data-view="grid" aria-pressed="false">Mes</button>
-        </div>
-        <div class="toggle" role="group" aria-label="Alcance">
-          <button data-scope="general" class="active" aria-pressed="true">General</button>
-          <button data-scope="mine" aria-pressed="false">Solo míos</button>
+        <div class="view-controls calendar-only">
+          <div class="toggle" role="group" aria-label="Tipo de vista">
+            <button data-view="agenda" class="icon active" aria-pressed="true" aria-label="Agenda" title="Agenda">
+              <!-- Lista -->
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 6h11M9 12h11M9 18h11M5 6v.01M5 12v.01M5 18v.01"/>
+              </svg>
+            </button>
+            <button data-view="grid" class="icon" aria-pressed="false" aria-label="Mes" title="Mes">
+              <!-- Calendario con los días -->
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="5" width="16" height="16" rx="2"/>
+                <path d="M16 3v4M8 3v4M4 11h16M8 15h.01M12 15h.01M16 15h.01M8 18h.01M12 18h.01"/>
+              </svg>
+            </button>
+          </div>
+          <div class="toggle" role="group" aria-label="Alcance">
+            <button data-scope="general" class="icon active" aria-pressed="true" aria-label="General" title="General">
+              <!-- Globo: todos los lanzamientos -->
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M3.6 9h16.8M3.6 15h16.8M11.5 3a17 17 0 0 0 0 18M12.5 3a17 17 0 0 1 0 18"/>
+              </svg>
+            </button>
+            <button data-scope="mine" class="icon" aria-pressed="false" aria-label="Solo míos" title="Solo míos">
+              <!-- Persona: solo los juegos que sigo -->
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="7" r="4"/>
+                <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"/>
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
     </header>

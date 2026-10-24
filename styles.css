@@ -76,8 +76,11 @@ body {
 .app { max-width: 1000px; margin: 0 auto; padding: 1rem; }
 .topbar { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 0; z-index: 10; background: var(--bg); padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 .topbar-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.brand { font-size: 18px; font-weight: 500; }
+.brand { display: inline-flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 500; }
+.brand svg { width: 26px; height: 26px; flex: none; color: var(--accent); }
 .month-nav { display: flex; align-items: center; gap: 10px; }
+/* Vista y alcance, a la derecha de la navegación del mes */
+.view-controls { display: flex; flex-wrap: wrap; gap: 16px; margin-left: auto; }
 .month-nav button { width: 30px; height: 30px; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; font-size: 18px; cursor: pointer; }
 .month-nav button:disabled { opacity: 0.4; cursor: default; }
 .month-picker { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 5px 8px; font-size: 14px; font-family: inherit; color: var(--text); }
@@ -90,6 +93,9 @@ body {
 .toggle button { border: none; background: var(--surface); padding: 6px 14px; font-size: 14px; cursor: pointer; color: var(--muted); }
 .toggle button + button { border-left: 1px solid var(--border); }
 .toggle button.active { background: var(--surface-2); color: var(--text); font-weight: 500; }
+.toggle button.icon { display: inline-flex; align-items: center; justify-content: center; padding: 6px 12px; }
+/* 21px = alto de una línea de texto (14px × 1,5): mide lo mismo que los botones con texto */
+.toggle button.icon svg { display: block; width: 18px; height: 21px; }
 
 /* En "Mi lista" sobran los controles del calendario */
 body[data-section="list"] .calendar-only { display: none; }
@@ -153,12 +159,13 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .row { grid-template-columns: 48px 1fr auto; grid-template-areas: "cover main actions"; }
 }
 
-/* Móvil: sección y "Salir" en la primera línea (sin la marca, que no
-   cabe); la navegación de meses ocupa la segunda entera, con el
-   selector estirado entre las flechas. */
+/* Móvil: sección, tema y "Salir" en la primera línea (sin la marca, que
+   no cabe); la navegación de meses ocupa una línea entera, con el
+   selector estirado entre las flechas, y debajo vista y alcance. */
 @media (max-width: 600px) {
   .brand { display: none; }
-  .month-nav { order: 3; width: 100%; }
+  .month-nav { width: 100%; }
+  .view-controls { margin-left: 0; }
   .month-picker { flex: 1; min-width: 0; }
   /* Al bajar, la barra se esconde (app.js pone .topbar-hidden) y las
      cabeceras de día suben a ocupar su sitio; al subir, vuelve. */
