@@ -106,6 +106,43 @@ document.getElementById('logout').addEventListener('click', async () => {
   show('login');
 });
 
+// --- Modo noche ---
+// El <head> ya pone data-theme antes de pintar. Aquí va el botón y seguir
+// al sistema mientras no se haya elegido a mano.
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+const themeBtn = document.getElementById('theme');
+const THEME_ICONS = {
+  dark: svgIcon('<path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z"/>'), // luna
+  light: svgIcon('<circle cx="12" cy="12" r="4"/><path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7"/>'), // sol
+};
+
+// El botón muestra el tema al que cambiarías
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const next = theme === 'dark' ? 'light' : 'dark';
+  themeBtn.innerHTML = THEME_ICONS[next];
+  themeBtn.setAttribute('aria-label', next === 'dark' ? 'Activar modo noche' : 'Activar modo claro');
+}
+
+themeBtn.addEventListener('click', () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  const system = darkQuery.matches ? 'dark' : 'light';
+  // Elegir el mismo tema que el sistema olvida la elección: vuelve a seguirlo
+  try {
+    if (next === system) localStorage.removeItem('theme');
+    else localStorage.setItem('theme', next);
+  } catch { /* sin localStorage (modo privado): vale para esta visita */ }
+  applyTheme(next);
+});
+
+darkQuery.addEventListener('change', (e) => {
+  let saved = null;
+  try { saved = localStorage.getItem('theme'); } catch { /* igual que arriba */ }
+  if (!saved) applyTheme(e.matches ? 'dark' : 'light');
+});
+
+applyTheme(document.documentElement.dataset.theme);
+
 // Si la sesión se cierra por otra vía (otra pestaña, refresh token caducado
 // o revocado), volvemos al login en vez de fallar con errores de RLS.
 db.auth.onAuthStateChange((event, session) => {
@@ -571,6 +608,9 @@ function openSheet(igdbId) {
   renderSheet();
   if (!sheet.open) {
     sheet.showModal();
+    // showModal enfoca el primer botón (la ✕) y se le ve el anillo de foco:
+    // enfocamos la ficha en sí. Con Tab se sigue llegando a la ✕.
+    sheet.focus();
     document.documentElement.classList.add('sheet-open'); // sin scroll de fondo (iOS)
   }
   sheet.scrollTop = 0;
