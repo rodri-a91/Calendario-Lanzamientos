@@ -1,8 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" fill="#534ab7"/>
-  <rect x="106" y="181" width="300" height="150" rx="75" fill="#ffffff"/>
-  <rect x="164" y="226" width="24" height="60" fill="#534ab7"/>
-  <rect x="146" y="244" width="60" height="24" fill="#534ab7"/>
-  <circle cx="320" cy="256" r="15" fill="#534ab7"/>
-  <circle cx="356" cy="256" r="15" fill="#534ab7"/>
+  <!-- El logo de la cabecera (rejilla de 24) ampliado ×15 y centrado: mide
+       270 px, dentro de la zona segura de los iconos "maskable" -->
+  <g transform="translate(76 76) scale(15)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3" y="5" width="18" height="16" rx="3"/>
+    <path d="M8 3v4M16 3v4M3 10h18"/>
+    <path d="M12 13v5M9.5 15.5h5" stroke-width="2.2"/>
+  </g>
 </svg>
