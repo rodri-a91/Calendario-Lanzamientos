@@ -162,11 +162,12 @@ test('buildGameDetails: compacta la ficha de IGDB', () => {
     screenshots: ['s0', 's1', 's2', 's3', 's4', 's5'],
     trailer: 'b',
     rating: 88,
+    timeToBeat: null,
   });
 });
 
 test('buildGameDetails: sin datos (o IGDB no devuelve el juego) da una ficha vacía', () => {
-  const empty = { summary: null, genres: [], modes: [], developers: [], publishers: [], screenshots: [], trailer: null, rating: null };
+  const empty = { summary: null, genres: [], modes: [], developers: [], publishers: [], screenshots: [], trailer: null, rating: null, timeToBeat: null };
   assert.deepEqual(buildGameDetails(undefined), empty);
   assert.deepEqual(buildGameDetails({}), empty);
 });
@@ -175,4 +176,14 @@ test('buildGameDetails: sin "trailer" usa el primer vídeo; sin nota de crítica
   const out = buildGameDetails({ videos: [{ name: 'Gameplay', video_id: 'x' }], total_rating: 70.2 });
   assert.equal(out.trailer, 'x');
   assert.equal(out.rating, 70);
+});
+
+test('buildGameDetails: duración en horas enteras (mínimo 1), con los huecos a null', () => {
+  const out = buildGameDetails({}, { hastily: 105784, normally: 1200, count: 45 });
+  assert.deepEqual(out.timeToBeat, { hastily: 29, normally: 1, completely: null, count: 45 });
+});
+
+test('buildGameDetails: sin fila de duración (o con todo a 0) no hay timeToBeat', () => {
+  assert.equal(buildGameDetails({}, undefined).timeToBeat, null);
+  assert.equal(buildGameDetails({}, { hastily: 0, count: 3 }).timeToBeat, null);
 });

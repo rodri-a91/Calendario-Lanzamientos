@@ -756,6 +756,16 @@ function sheetHTML(game, details) {
   } else if (details.error) {
     html += '<p class="sheet-note">No se pudieron cargar más datos de este juego.</p>';
   } else {
+    // Duración según los jugadores de IGDB (solo juegos ya publicados).
+    // Las fichas cacheadas antes de añadirla no traen el campo.
+    const ttb = details.timeToBeat;
+    if (ttb) {
+      const parts = [['normally', 'normal'], ['hastily', 'rápido'], ['completely', 'al 100 %']]
+        .filter(([k]) => ttb[k] != null)
+        .map(([k, label]) => `<span><strong>${ttb[k]} h</strong> ${label}</span>`);
+      const votes = ttb.count === 1 ? '1 jugador' : `${ttb.count} jugadores`;
+      html += `<h3>Duración</h3><div class="ttb">${parts.join('')}<span class="ttb-count">según ${votes} en IGDB</span></div>`;
+    }
     const tags = [...details.genres, ...details.modes];
     if (tags.length) {
       html += `<div class="sheet-tags">${tags.map((t) => `<span class="chip">${escapeHtml(TRADUCCIONES[t] ?? t)}</span>`).join('')}</div>`;

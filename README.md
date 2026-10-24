@@ -92,6 +92,10 @@ Supabase.
   expansiones (también las standalone), temporadas y actualizaciones entran
   aunque tengan 0 de hype, porque se añaden a IGDB poco antes de salir y casi
   nunca llegan a tenerlo.
+- La duración de la ficha sale de `game_time_to_beats` (tiempos que envían
+  los jugadores de IGDB), así que solo hay datos de juegos ya publicados.
+  No se usa HowLongToBeat: no tiene API y su `robots.txt` prohíbe el
+  acceso automatizado sin permiso de Ziff Davis.
 - La precisión de la fecha se deduce del texto de IGDB: `"Oct 20, 2026"` es
   exacta; `"Q4 2026"`, `"2026"` o `"TBD"` son aproximadas.
 - La región sale de `release_region` (1 Europa, 2 Norteamérica, 5 Japón,

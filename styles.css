@@ -274,6 +274,10 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 .sheet-dates .when { font-weight: 500; margin-right: 2px; }
 .sheet-dates .regions { color: var(--muted); font-size: 12px; }
 
+.ttb { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: 13px; color: var(--muted); }
+.ttb strong { color: var(--text); font-weight: 600; }
+.ttb .ttb-count { font-size: 12px; }
+
 .sheet-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 16px; }
 .sheet-summary { margin: 12px 0 0; font-size: 14px; }
 .sheet-note { margin: 16px 0 0; font-size: 13px; color: var(--muted); }
