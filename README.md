@@ -88,7 +88,10 @@ Supabase.
 ## Datos de IGDB a tener en cuenta
 
 - Solo se descargan juegos con al menos 1 de hype, para dejar fuera los que
-  nadie espera. Los de 30 o más se destacan con 🔥.
+  nadie espera. Los de 30 o más se destacan con 🔥. Excepción: los DLC,
+  expansiones (también las standalone), temporadas y actualizaciones entran
+  aunque tengan 0 de hype, porque se añaden a IGDB poco antes de salir y casi
+  nunca llegan a tenerlo.
 - La precisión de la fecha se deduce del texto de IGDB: `"Oct 20, 2026"` es
   exacta; `"Q4 2026"`, `"2026"` o `"TBD"` son aproximadas.
 - La región sale de `release_region` (1 Europa, 2 Norteamérica, 5 Japón,
