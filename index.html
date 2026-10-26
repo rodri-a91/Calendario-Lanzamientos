@@ -120,6 +120,15 @@
     <div id="sheet-body"></div>
   </dialog>
 
+  <!-- Visor de capturas: se abre encima de la ficha -->
+  <dialog id="lightbox" class="lightbox" aria-label="Captura" tabindex="-1">
+    <img id="lightbox-img" alt="">
+    <button class="lb-btn lb-close" data-lb="close" aria-label="Cerrar captura">✕</button>
+    <button class="lb-btn lb-prev" data-lb="prev" aria-label="Captura anterior">‹</button>
+    <button class="lb-btn lb-next" data-lb="next" aria-label="Captura siguiente">›</button>
+    <span id="lightbox-count" class="lb-count"></span>
+  </dialog>
+
   <!-- Versión fija + SRI: si el CDN sirviera otro contenido, el navegador no lo ejecuta.
        Para actualizar: cambia la versión y recalcula el hash
        (openssl dgst -sha384 -binary supabase.js | openssl base64 -A). -->

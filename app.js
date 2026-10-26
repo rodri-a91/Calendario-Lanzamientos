@@ -647,11 +647,20 @@ sheet.addEventListener('close', () => {
   sheetId = null;
   document.documentElement.classList.remove('sheet-open');
   document.querySelector('#sheet-body .trailer iframe')?.remove(); // si no, el vídeo sigue sonando
+  if (lightbox.open) lightbox.close();
 });
 
 sheet.addEventListener('click', (e) => {
   // Fondo (el propio <dialog>, fuera de su contenido) o la ✕
   if (e.target === sheet || e.target.closest('#sheet-close')) { closeSheet(); return; }
+  // Captura: al visor. Con Ctrl/Cmd/Mayús se deja abrir en otra pestaña.
+  const shot = e.target.closest('.shots a');
+  if (shot && !(e.ctrlKey || e.metaKey || e.shiftKey)) {
+    e.preventDefault();
+    const all = [...sheet.querySelectorAll('.shots a')];
+    openLightbox(all.map((a) => a.href), all.indexOf(shot));
+    return;
+  }
   const play = e.target.closest('button[data-trailer]');
   if (play) { playTrailer(play); return; }
   const btn = e.target.closest('button[data-action]');
@@ -667,6 +676,54 @@ function playTrailer(btn) {
   iframe.allowFullscreen = true;
   btn.replaceWith(iframe);
 }
+
+// ---- Visor de capturas (otro <dialog>, encima de la ficha) ----
+// Escape cierra solo el de arriba: primero el visor y luego la ficha.
+
+const lightbox = document.getElementById('lightbox');
+const lightboxImg = document.getElementById('lightbox-img');
+let lbUrls = [];
+let lbIndex = 0;
+
+function openLightbox(urls, index) {
+  lbUrls = urls;
+  lightbox.classList.toggle('single', urls.length < 2); // sin flechas si solo hay una
+  showShot(index);
+  lightbox.showModal();
+  lightbox.focus(); // igual que la ficha: sin anillo de foco en la ✕ al abrir
+}
+
+// Da la vuelta al llegar a un extremo
+function showShot(index) {
+  lbIndex = (index + lbUrls.length) % lbUrls.length;
+  lightboxImg.src = lbUrls[lbIndex];
+  document.getElementById('lightbox-count').textContent = `${lbIndex + 1} / ${lbUrls.length}`;
+}
+
+lightbox.addEventListener('click', (e) => {
+  const action = e.target.closest('[data-lb]')?.dataset.lb;
+  if (action === 'prev') showShot(lbIndex - 1);
+  else if (action === 'next') showShot(lbIndex + 1);
+  // La ✕ o cualquier punto fuera de la imagen
+  else if (action === 'close' || e.target === lightbox) lightbox.close();
+});
+
+lightbox.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft') showShot(lbIndex - 1);
+  else if (e.key === 'ArrowRight') showShot(lbIndex + 1);
+});
+
+// Deslizar el dedo en el móvil: a la izquierda, siguiente; a la derecha, anterior
+let touchX = null;
+lightbox.addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+lightbox.addEventListener('touchend', (e) => {
+  if (touchX === null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  touchX = null;
+  if (Math.abs(dx) > 50) showShot(lbIndex + (dx < 0 ? 1 : -1));
+});
+
+lightbox.addEventListener('close', () => lightboxImg.removeAttribute('src'));
 
 // Rueda del ratón sobre las capturas: mueve la tira en horizontal.
 // Si el gesto ya es horizontal (trackpad) o la tira está en un extremo,
