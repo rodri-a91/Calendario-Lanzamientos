@@ -14,7 +14,7 @@ datos y autenticación.
 
 ```
 navegador ──► /api/calendar?month=YYYY-MM ──► Supabase (caché) ──► IGDB
-    │    ──► /api/games?ids=1,2,3 ─────────► Supabase (caché)
+    │    ──► /api/games?ids=1,2,3 ─────────► Supabase (caché) ──► IGDB
     │    ──► /api/game?id=123 ─────────────► Supabase (caché) ──► IGDB
     │                (Vercel)
     └──► Supabase (tracked_games, con RLS)
@@ -23,10 +23,14 @@ navegador ──► /api/calendar?month=YYYY-MM ──► Supabase (caché) ─�
 - **`/api/calendar`** devuelve el calendario de un mes agrupado por juego.
   Sigue un *cache-aside*: si el mes se descargó hace menos de 12 h lo lee de
   Supabase; si no, lo pide a IGDB, lo guarda y borra las fechas que IGDB ya no
-  devuelve. Si IGDB falla, sirve la caché aunque esté caducada.
-- **`/api/games`** devuelve juegos concretos con todas sus fechas en caché,
-  para Mi lista. Solo lee la caché (no llama a IGDB); un juego que ya no esté
-  en ella se muestra con el nombre y la carátula guardados en `tracked_games`.
+  devuelve. Si IGDB falla, sirve la caché aunque esté caducada. Encima, el CDN
+  de Vercel guarda la respuesta (1 h, y hasta 24 h más mientras revalida), así
+  que el calendario puede llegar a tener unas 37 h de antigüedad.
+- **`/api/games`** devuelve juegos concretos con todas sus fechas, para Mi
+  lista. Los que llevan más de 12 h sin comprobarse los actualiza antes desde
+  IGDB, para que un retraso se vea aunque nadie abra el mes antiguo; si IGDB
+  falla, sirve la caché. Solo atiende juegos que ya están en ella; los demás se
+  muestran con el nombre y la carátula guardados en `tracked_games`.
 - **`/api/game`** devuelve la ficha de un juego (resumen, géneros, compañías,
   capturas, tráiler), que se abre al pulsar una tarjeta o una fila. Se pide a
   IGDB bajo demanda y se guarda 7 días en `game_details`. Solo atiende juegos
@@ -43,6 +47,7 @@ navegador ──► /api/calendar?month=YYYY-MM ──► Supabase (caché) ─�
 | Archivo | Qué hace |
 | --- | --- |
 | `index.html`, `styles.css`, `app.js` | Interfaz (sin build ni framework) |
+| `theme-init.js` | Aplica el tema claro u oscuro antes de pintar |
 | `releases.js` | Fecha principal, grupos de Mi lista y orden de fechas de la ficha (funciones puras) |
 | `config.js` | URL y *anon key* públicas de Supabase |
 | `api/calendar.js` | Endpoint del calendario de un mes |
@@ -52,18 +57,22 @@ navegador ──► /api/calendar?month=YYYY-MM ──► Supabase (caché) ─�
 | `lib/transform.js` | Transformaciones de datos (funciones puras) |
 | `lib/igdbToken.js` | Token de Twitch, guardado en Supabase |
 | `lib/supabase.js` | Cliente de Supabase con la *service_role key* |
-| `schema.sql` | Tablas y políticas RLS |
+| `schema.sql` | Tablas y políticas RLS (no se despliega) |
+| `vercel.json` | Cabeceras de seguridad (CSP y otras) |
 | `test/` | Tests (no se despliegan, ver `.vercelignore`) |
 
 ## Puesta en marcha
 
 1. **Supabase**: crea un proyecto y ejecuta `schema.sql` en el SQL Editor.
    Crea tu usuario en *Authentication → Users*: la app solo tiene inicio de sesión, no registro.
+   Desactiva también el registro en la configuración de *Authentication*: la pantalla no lo ofrece,
+   pero con la *anon key* pública cualquiera podría crearse una cuenta llamando a la API.
 2. **Twitch/IGDB**: registra una aplicación en
    <https://dev.twitch.tv/console/apps> (tipo *Confidential*) para obtener el
    *Client ID* y el *Client Secret*.
 3. **`config.js`**: pon la URL y la *anon key* de Supabase. Son públicas;
-   **nunca** pongas aquí la *service_role key*.
+   **nunca** pongas aquí la *service_role key*. Pon también la URL en
+   `connect-src` de la CSP, en `vercel.json`.
 4. **Vercel**: importa el repositorio y define estas variables de entorno:
 
    | Variable | Origen |

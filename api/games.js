@@ -1,10 +1,11 @@
 import { getGamesByIds } from '../lib/igdb.js';
 
-const MAX_IDS = 500;
+const MAX_IDS = 200; // el navegador los pide en lotes de este tamaño
 
 // Endpoint: GET /api/games?ids=1,2,3
-// Devuelve esos juegos con todas sus fechas en caché (para "Mi lista").
-// Solo lee la caché: nunca dispara descargas a IGDB.
+// Devuelve esos juegos con todas sus fechas (para "Mi lista"). Los que llevan
+// más de 12 h sin comprobarse se actualizan antes desde IGDB; si IGDB falla,
+// se sirve lo que haya en caché.
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Método no permitido' });

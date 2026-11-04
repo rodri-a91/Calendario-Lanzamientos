@@ -15,7 +15,7 @@ create table public.games_cache (
   name           text not null,
   cover_image_id text,
   platforms      text[],             -- sin uso (las plataformas salen de release_dates)
-  hypes          integer default 0,  -- para el filtro de relevancia
+  hypes          integer default 0,  -- para ordenar y destacar los más esperados
   summary        text,               -- sin uso
   url            text,               -- ficha del juego en igdb.com
   updated_at     timestamptz not null default now()  -- última descarga de IGDB
@@ -37,9 +37,9 @@ create table public.release_dates (
 create index release_dates_date_idx on public.release_dates (release_date);
 create index release_dates_game_idx on public.release_dates (igdb_game_id);
 
--- Cuaderno del cache-aside: qué meses se han descargado y cuándo
+-- Cuaderno del cache-aside: qué meses y juegos se han comprobado y cuándo
 create table public.cache_meta (
-  cache_key  text primary key,            -- ej. "2026-07"
+  cache_key  text primary key,            -- un mes ("2026-07") o un juego ("game:123")
   fetched_at timestamptz not null default now()
 );
 
@@ -72,7 +72,7 @@ create table public.tracked_games (
   igdb_game_id   bigint not null,   -- referencia "blanda" a games_cache (sin FK)
   status         text not null
                    check (status in ('interesado','reservado','comprado','descartado')),
-  note           text,
+  note           text,              -- sin uso
   game_name      text,              -- copia estable para que tu lista se pinte
   cover_image_id text,              -- aunque la caché esté vacía o caducada
   created_at     timestamptz not null default now(),

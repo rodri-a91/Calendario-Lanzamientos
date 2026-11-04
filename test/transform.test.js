@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { monthWindow, isPreciseDate, regionOf, buildCacheRows, groupByGame, buildGameDetails } from '../lib/transform.js';
+import { monthWindow, isPreciseDate, regionOf, buildCacheRows, staleReleaseIds, groupByGame, buildGameDetails } from '../lib/transform.js';
 
 // Segundos Unix de una fecha UTC (como los da IGDB)
 const unix = (iso) => Date.parse(iso + 'T00:00:00Z') / 1000;
@@ -82,6 +82,18 @@ test('buildCacheRows: ignora filas sin juego', () => {
   assert.deepEqual(buildCacheRows([igdbRow({ game: undefined })]), { games: [], releases: [] });
 });
 
+// --- staleReleaseIds ---
+
+test('staleReleaseIds: borra solo las fechas que IGDB ya no devuelve para ese juego', () => {
+  const cached = [
+    { igdb_release_id: 1, igdb_game_id: 100 },
+    { igdb_release_id: 2, igdb_game_id: 100 }, // retirada de IGDB
+    { igdb_release_id: 3, igdb_game_id: 200 }, // IGDB no devolvió nada de este juego
+  ];
+  const fresh = [{ igdb_release_id: 1, igdb_game_id: 100 }];
+  assert.deepEqual(staleReleaseIds(cached, fresh), [2]);
+});
+
 // --- groupByGame ---
 
 // Fila de la caché tal como la devuelve readMonthFromCache
@@ -119,6 +131,21 @@ test('groupByGame: fechas sin día se agrupan por su texto', () => {
   ]);
   assert.deepEqual(games[0].releases, [
     { date: null, human: 'Q4 2026', precise: false, platforms: ['PS5', 'PC'], regions: [] },
+  ]);
+});
+
+test('groupByGame: una fecha exacta y aproximadas del mismo día no se mezclan', () => {
+  // Así llegan de IGDB: "Q4 2026" y "2026" también traen fecha 31 de diciembre.
+  const approx = { release_date: '2026-12-31', date_precision: 'aproximada', region: null };
+  const { games } = groupByGame('2026-12', [
+    cacheRow({ igdb_release_id: 1, ...approx, human: 'Q4 2026', platform: 'PS5' }),
+    cacheRow({ igdb_release_id: 2, ...approx, human: '2026', platform: 'Switch' }),
+    cacheRow({ igdb_release_id: 3, release_date: '2026-12-31', human: 'Dec 31, 2026', platform: 'PC', region: null }),
+  ]);
+  assert.deepEqual(games[0].releases, [
+    { date: '2026-12-31', human: 'Q4 2026', precise: false, platforms: ['PS5'], regions: [] },
+    { date: '2026-12-31', human: '2026', precise: false, platforms: ['Switch'], regions: [] },
+    { date: '2026-12-31', human: 'Dec 31, 2026', precise: true, platforms: ['PC'], regions: [] },
   ]);
 });
 

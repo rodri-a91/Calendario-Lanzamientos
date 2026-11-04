@@ -13,16 +13,7 @@
   <meta name="apple-mobile-web-app-title" content="Lanzamientos" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <link rel="stylesheet" href="styles.css" />
-  <!-- Tema antes de pintar (si no, se ve un destello claro): el elegido a
-       mano o, si no hay, el del sistema. El botón lo gestiona app.js. -->
-  <script>
-    (function () {
-      var theme = null;
-      try { theme = localStorage.getItem('theme'); } catch (e) {}
-      if (!theme) theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-      document.documentElement.dataset.theme = theme;
-    })();
-  </script>
+  <script src="theme-init.js"></script>
 </head>
 <body>
 
@@ -37,7 +28,7 @@
         <input type="password" id="password" required autocomplete="current-password" />
       </label>
       <button type="submit">Entrar</button>
-      <p id="login-error" class="error"></p>
+      <p id="login-error" class="error" role="alert"></p>
     </form>
   </section>
 
@@ -109,7 +100,7 @@
   </section>
 
   <!-- Aviso de "deshacer" tras descartar -->
-  <div id="undo" class="undo hidden">
+  <div id="undo" class="undo hidden" role="status">
     <span id="undo-text"></span>
     <button id="undo-btn">Deshacer</button>
   </div>
@@ -126,11 +117,11 @@
     <button class="lb-btn lb-close" data-lb="close" aria-label="Cerrar captura">✕</button>
     <button class="lb-btn lb-prev" data-lb="prev" aria-label="Captura anterior">‹</button>
     <button class="lb-btn lb-next" data-lb="next" aria-label="Captura siguiente">›</button>
-    <span id="lightbox-count" class="lb-count"></span>
+    <span id="lightbox-count" class="lb-count" aria-live="polite"></span>
   </dialog>
 
   <!-- Versión fija + SRI: si el CDN sirviera otro contenido, el navegador no lo ejecuta.
-       Para actualizar: cambia la versión y recalcula el hash
+       Para actualizar: cambia la versión aquí y en la CSP de vercel.json, y recalcula el hash
        (openssl dgst -sha384 -binary supabase.js | openssl base64 -A). -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"
           integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok"

@@ -231,6 +231,7 @@ button.cell:hover { border-color: var(--muted); }
   position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
   background: var(--toast-bg); color: var(--toast-tx); border-radius: 8px; padding: 10px 14px;
   display: flex; align-items: center; gap: 14px; font-size: 14px;
+  z-index: 20; /* dentro de la ficha, por encima de su botón ✕ */
 }
 .undo button { background: none; border: none; color: var(--toast-link); font-weight: 500; cursor: pointer; font-size: 14px; }
 
@@ -361,4 +362,10 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
   .actions.with-text button { height: 44px; margin-left: 0; }
   .sheet-close { width: 44px; height: 44px; }
   .sheet-links a { flex: 1; text-align: center; min-height: 44px; display: flex; align-items: center; justify-content: center; }
+}
+
+/* "Reducir movimiento" del sistema: sin animaciones ni transiciones
+   (los saltos de scroll los controla scrollMode() en app.js) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; }
 }

@@ -2,8 +2,16 @@
 //  Calendario de lanzamientos — lógica del frontend
 // ============================================================
 
+// Si la librería de Supabase no llega (CDN caído, sin red), sin este aviso
+// la pantalla se quedaría en blanco: login y app empiezan ocultos.
+if (!window.supabase) {
+  document.body.insertAdjacentHTML('afterbegin',
+    '<p class="empty-msg" role="alert">No se pudo cargar la aplicación. Revisa tu conexión y recarga la página.</p>');
+  throw new Error('No se pudo cargar supabase-js');
+}
+
 const { createClient } = window.supabase;
-const db = createClient(window.APP_CONFIG.SUPABASE_URL, window.APP_CONFIG.SUPABASE_ANON_KEY);
+const db =createClient(window.APP_CONFIG.SUPABASE_URL, window.APP_CONFIG.SUPABASE_ANON_KEY);
 
 // --- Constantes de presentación ---
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
@@ -64,6 +72,12 @@ let loadSeq = 0;               // descarta respuestas de meses que ya no se mues
 let trackedLoaded = false;     // tus estados se cargan una vez por sesión, no por mes
 let detailsById = new Map();   // igdbId -> ficha de /api/game (resumen, géneros…)
 let sheetId = null;            // juego cuya ficha está abierta
+let boughtOpen = false;        // grupo "Comprado" de Mi lista desplegado
+const saveQueues = new Map();  // igdbId -> último guardado pendiente de ese juego
+
+// Con "reducir movimiento" activado en el sistema, los saltos son instantáneos.
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const scrollMode = () => (reducedMotion.matches ? 'auto' : 'smooth');
 
 // Rango de meses que acepta la API (ver MAX_YEARS_AWAY en api/calendar.js)
 const YEARS_AWAY = 3;
@@ -119,6 +133,7 @@ const THEME_ICONS = {
 // El botón muestra el tema al que cambiarías
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#1a1a18' : '#534ab7';
   const next = theme === 'dark' ? 'light' : 'dark';
   themeBtn.innerHTML = THEME_ICONS[next];
   themeBtn.setAttribute('aria-label', next === 'dark' ? 'Activar modo noche' : 'Activar modo claro');
@@ -148,6 +163,7 @@ applyTheme(document.documentElement.dataset.theme);
 db.auth.onAuthStateChange((event, session) => {
   if (event === 'SIGNED_OUT' || (!session && currentUserId)) {
     currentUserId = null;
+    loadSeq++; // una carga en vuelo ya no debe pintar nada
     gamesById = new Map();
     trackedMap = new Map();
     listGamesById = new Map();
@@ -216,7 +232,9 @@ async function fetchCalendar(month) {
 
 async function loadTracked() {
   // Gracias al RLS, esto solo devuelve TUS filas.
+  const userId = currentUserId;
   const { data, error } = await db.from('tracked_games').select('igdb_game_id, status, game_name, cover_image_id');
+  if (userId !== currentUserId) return; // la sesión se cerró mientras tanto
   if (error) throw error;
   trackedMap = new Map();
   for (const row of data) {
@@ -312,7 +330,7 @@ function scrollToNextRelease() {
 // Desplaza la Agenda hasta el primer día con lanzamientos igual o posterior
 // a iso. Medimos la <section> del día y no su cabecera, que al ser sticky
 // puede estar "pegada" arriba y dar una posición engañosa.
-function scrollToDay(iso, behavior = 'smooth') {
+function scrollToDay(iso, behavior = scrollMode()) {
   let target = null;
   for (const h of document.querySelectorAll('#content .day-head[data-date]')) {
     if (h.dataset.date >= iso) { target = h.closest('.day') ?? h; break; }
@@ -335,9 +353,15 @@ function render() {
   const focusKey = focused && { id: focused.dataset.id, action: focused.dataset.action };
 
   const content = document.getElementById('content');
+  // Repintar pliega los <details>: recordamos cómo estaba "Comprado".
+  const bought = content.querySelector('details[data-group="bought"]');
+  if (bought) boughtOpen = bought.open;
+
   if (state.section === 'list') {
     content.innerHTML = renderList();
-  } else {
+  } else if (loadedMonth === monthKey(state.date)) {
+    // Si no coincide, el mes está cargando o falló: gamesById aún es el
+    // anterior, así que dejamos en pantalla el mensaje de carga o de error.
     const games = visibleGames();
     content.innerHTML = games.length === 0
       ? '<p class="empty-msg">No hay juegos que mostrar con estos filtros.</p>'
@@ -453,14 +477,14 @@ function renderList() {
     const head = `${escapeHtml(title)} <span class="count">${entries.length}</span>`;
     const rows = `<div class="rows">${entries.map(listRowHTML).join('')}</div>`;
     return collapsed
-      ? `<details class="day"${attr}><summary class="day-head">${head}</summary>${rows}</details>`
+      ? `<details class="day"${attr}${boughtOpen ? ' open' : ''}><summary class="day-head">${head}</summary>${rows}</details>`
       : `<section class="day"${attr}><div class="day-head">${head}</div>${rows}</section>`;
   };
 
   return group('Me interesa · ya a la venta', g.released)
     + group('Me interesa · próximamente', g.upcoming, false, 'upcoming')
     + group('Reservado', g.reserved)
-    + group('Comprado', g.bought, true);
+    + group('Comprado', g.bought, true, 'bought');
 }
 
 function listRowHTML({ game, dateISO, label, platforms }) {
@@ -516,10 +540,12 @@ function renderGrid(games) {
       if (g.hypes >= HOT_THRESHOLD) mini += `<span class="hot">${FLAME} ${escapeHtml(g.name)}</span>`;
       else mini += `<span>${escapeHtml(g.name)}</span>`;
     }
-    const more = list.length > 3 ? `<div class="more">+${list.length - 3} más</div>` : '';
-    const today = day === todayDay ? ' today" aria-current="date' : '';
+    const more = list.length > 3 ? `<span class="more">+${list.length - 3} más</span>` : '';
+    const isToday = day === todayDay;
+    const todayClass = isToday ? ' today' : '';
+    const current = isToday ? ' aria-current="date"' : '';
     if (!list.length) {
-      html += `<div class="cell${today}"><div class="num">${day}</div></div>`;
+      html += `<div class="cell${todayClass}"${current}><div class="num">${day}</div></div>`;
       continue;
     }
     // Los días con juegos son botones: llevan a ese día en la Agenda.
@@ -527,9 +553,9 @@ function renderGrid(games) {
     const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     const hot = list.some((g) => g.hypes >= HOT_THRESHOLD);
     const label = `${day} de ${MESES[month]}: ${list.length} ${list.length === 1 ? 'juego' : 'juegos'}`;
-    html += `<button type="button" class="cell has-games${today}" data-goto="${iso}" aria-label="${label}">`
-      + `<div class="num">${day}</div><div class="mini">${mini}</div>${more}`
-      + `<div class="count${hot ? ' hot' : ''}">${hot ? FLAME : ''}${list.length}</div></button>`;
+    html += `<button type="button" class="cell has-games${todayClass}" data-goto="${iso}" aria-label="${label}"${current}>`
+      + `<span class="num">${day}</span><span class="mini">${mini}</span>${more}`
+      + `<span class="count${hot ? ' hot' : ''}">${hot ? FLAME : ''}${list.length}</span></button>`;
   }
   html += '</div>';
 
@@ -605,6 +631,8 @@ const sheet = document.getElementById('game-sheet');
 function openSheet(igdbId) {
   if (!findGame(igdbId)) return;
   sheetId = igdbId;
+  // Un error anterior no es un dato: al volver a abrirla se reintenta.
+  if (detailsById.get(igdbId)?.error) detailsById.delete(igdbId);
   renderSheet();
   if (!sheet.open) {
     sheet.showModal();
@@ -697,6 +725,7 @@ function openLightbox(urls, index) {
 function showShot(index) {
   lbIndex = (index + lbUrls.length) % lbUrls.length;
   lightboxImg.src = lbUrls[lbIndex];
+  lightboxImg.alt = `Captura ${lbIndex + 1} de ${lbUrls.length}`;
   document.getElementById('lightbox-count').textContent = `${lbIndex + 1} / ${lbUrls.length}`;
 }
 
@@ -736,7 +765,7 @@ sheet.addEventListener('wheel', (e) => {
   if ((e.deltaY < 0 && atStart) || (e.deltaY > 0 && atEnd)) return;
   e.preventDefault();
   // scrollBy (no scrollLeft) para que el scroll-snap avance a la siguiente captura
-  shots.scrollBy({ left: e.deltaY, behavior: 'smooth' });
+  shots.scrollBy({ left: e.deltaY, behavior: scrollMode() });
 }, { passive: false });
 
 function renderSheet() {
@@ -864,7 +893,13 @@ async function changeStatus(game, status) {
   setLocalStatus(game, status);
   render();
 
-  const { error } = status ? await saveStatus(game, status) : await deleteStatus(game);
+  // Los guardados de un mismo juego van de uno en uno: con dos clics rápidos,
+  // si llegaran desordenados, la base de datos se quedaría con el penúltimo.
+  const write = () => (status ? saveStatus(game, status) : deleteStatus(game));
+  const pending = (saveQueues.get(game.igdbId) ?? Promise.resolve()).then(write, write);
+  saveQueues.set(game.igdbId, pending);
+
+  const { error } = await pending;
   if (!error) return true;
 
   console.error('Error al guardar estado:', error);
@@ -908,12 +943,16 @@ function deleteStatus(game) {
 function showToast(text, onUndo) {
   const toast = document.getElementById('undo');
   const btn = document.getElementById('undo-btn');
-  document.getElementById('undo-text').textContent = text;
+  // Un <dialog> modal tapa todo lo que queda fuera de él: si la ficha está
+  // abierta, el aviso va dentro.
+  (sheet.open ? sheet : document.body).append(toast);
   btn.classList.toggle('hidden', !onUndo);
   btn.onclick = onUndo
     ? () => { toast.classList.add('hidden'); onUndo(); }
     : null;
   toast.classList.remove('hidden');
+  // El texto, ya visible: si no, los lectores de pantalla pueden no anunciarlo.
+  document.getElementById('undo-text').textContent = text;
   clearTimeout(undoTimer);
   undoTimer = setTimeout(() => toast.classList.add('hidden'), 6000);
 }
@@ -956,7 +995,9 @@ const IS_IOS = /iP(hone|ad|od)/.test(navigator.platform) ||
   const picker = document.getElementById('month-picker');
   picker.addEventListener(IS_IOS ? 'blur' : 'change', () => {
     const current = monthKey(state.date);
-    if (!picker.value) { picker.value = current; return; } // "Restablecer" lo vacía
+    // "Restablecer" lo vacía; donde no hay selector de mes (Firefox y Safari de
+    // escritorio) es un campo de texto y puede llegar cualquier cosa.
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(picker.value)) { picker.value = current; return; }
     if (picker.value === current) return;
     const [y, m] = picker.value.split('-').map(Number);
     goToMonth(new Date(y, m - 1, 1));
@@ -970,7 +1011,7 @@ function scrollToUpcoming() {
   showTopbar(800);
   const headerH = document.querySelector('.topbar')?.offsetHeight ?? 0;
   const y = target.getBoundingClientRect().top + window.scrollY - headerH - 8;
-  window.scrollTo({ top: y, behavior: 'smooth' });
+  window.scrollTo({ top: y, behavior: scrollMode() });
 }
 
 // Volver al mes actual y saltar al próximo lanzamiento. Si ya está
@@ -981,7 +1022,7 @@ document.getElementById('today').addEventListener('click', () => {
   const now = new Date();
   if (monthKey(state.date) === monthKey(now) && loadedMonth === monthKey(now)) {
     if (state.view === 'agenda') scrollToNextRelease();
-    else window.scrollTo({ top: 0, behavior: 'smooth' }); // la vista Mes cabe casi entera
+    else window.scrollTo({ top: 0, behavior: scrollMode() }); // la vista Mes cabe casi entera
     return;
   }
   state.date = now;
@@ -996,6 +1037,17 @@ function setPressed(selector, chosen) {
   });
 }
 
+// Pinta el mes elegido si ya está cargado; si no (cambió antes y su carga
+// sigue en curso o falló), lo pide.
+function showCalendar() {
+  if (loadedMonth === monthKey(state.date)) {
+    loadSeq++; // descarta una carga de la lista que siga en vuelo
+    render();
+  } else {
+    loadAll();
+  }
+}
+
 // Calendario <-> Mi lista. En la lista se ocultan los controles del
 // calendario (CSS: body[data-section="list"] .calendar-only).
 document.querySelectorAll('[data-section]').forEach((b) => {
@@ -1007,14 +1059,8 @@ document.querySelectorAll('[data-section]').forEach((b) => {
     document.getElementById('today').setAttribute('aria-label',
       state.section === 'list' ? 'Ir a los próximos juegos' : 'Ir al mes actual');
     window.scrollTo(0, 0);
-    if (state.section === 'list') {
-      loadList();
-    } else if (loadedMonth === monthKey(state.date)) {
-      loadSeq++; // descarta una carga de la lista que siga en vuelo
-      render();
-    } else {
-      loadAll();
-    }
+    if (state.section === 'list') loadList();
+    else showCalendar();
   });
 });
 
@@ -1022,7 +1068,7 @@ document.querySelectorAll('[data-view]').forEach((b) => {
   b.addEventListener('click', () => {
     state.view = b.dataset.view;
     setPressed('[data-view]', b);
-    render();
+    showCalendar();
   });
 });
 
@@ -1030,8 +1076,21 @@ document.querySelectorAll('[data-scope]').forEach((b) => {
   b.addEventListener('click', () => {
     state.scope = b.dataset.scope;
     setPressed('[data-scope]', b);
-    render();
+    showCalendar();
   });
+});
+
+// La PWA puede pasar días abierta: al volver tras un rato largo recargamos,
+// para ver lo cambiado desde otro dispositivo y las fechas nuevas.
+const AWAY_MS = 60 * 60 * 1000; // 1 hora
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (!currentUserId || Date.now() - hiddenAt < AWAY_MS) return;
+  trackedLoaded = false;
+  listFetched = new Set();
+  if (state.section === 'list') loadList();
+  else loadAll();
 });
 
 // El selector solo ofrece los meses que acepta la API
