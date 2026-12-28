@@ -1,4 +1,5 @@
 import { getGameDetails } from '../lib/igdb.js';
+import { hasOnlyParams } from '../lib/params.js';
 
 // Endpoint: GET /api/game?id=123
 // Devuelve la ficha de un juego (resumen, géneros, compañías, capturas…).
@@ -6,6 +7,9 @@ import { getGameDetails } from '../lib/igdb.js';
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Método no permitido' });
+  }
+  if (!hasOnlyParams(req.query, ['id'])) {
+    return res.status(400).json({ error: 'Parámetros no admitidos.' });
   }
 
   const raw = typeof req.query.id === 'string' ? req.query.id : '';

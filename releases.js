@@ -34,8 +34,10 @@ function expandReleases(games) {
       }, null);
       exact.push({ dateISO: rep.date, game: g, platforms });
     } else {
-      const human = releases.find((r) => r.human)?.human ?? 'Sin fecha';
-      approx.push({ game: g, human, platforms });
+      // La más temprana de las aproximadas: "Q1 2027" dice más que "TBD", que
+      // no trae fecha. approxDate es el último día del periodo, para ordenar.
+      const best = sortReleases(releases.filter((r) => r.human))[0];
+      approx.push({ game: g, human: best?.human ?? 'Sin fecha', approxDate: best?.date ?? null, platforms });
     }
   }
   return { exact, approx };
@@ -43,18 +45,24 @@ function expandReleases(games) {
 
 // Agrupa tus juegos para "Mi lista" (today: 'YYYY-MM-DD'). Cada entrada
 // lleva su fecha principal (dateISO) o, si no es exacta, el texto (label).
-// Dentro de cada grupo se ordena por fecha; las que no la tienen, al final.
+// Dentro de cada grupo se ordena por fecha; después van las aproximadas, de la
+// más próxima a la más lejana, y al final las que no tienen ninguna.
 function listGroups(games, statusOf, today) {
   const { exact, approx } = expandReleases(games);
   const entries = [
-    ...exact.map((e) => ({ game: e.game, dateISO: e.dateISO, label: null, platforms: e.platforms })),
-    ...approx.map((a) => ({ game: a.game, dateISO: null, label: a.human, platforms: a.platforms })),
+    ...exact.map((e) => ({ game: e.game, dateISO: e.dateISO, label: null, approxDate: null, platforms: e.platforms })),
+    ...approx.map((a) => ({ game: a.game, dateISO: null, label: a.human, approxDate: a.approxDate, platforms: a.platforms })),
   ];
   entries.sort((a, b) => {
     if (a.dateISO !== b.dateISO) {
       if (!a.dateISO) return 1;
       if (!b.dateISO) return -1;
       return a.dateISO < b.dateISO ? -1 : 1;
+    }
+    if (a.approxDate !== b.approxDate) {
+      if (!a.approxDate) return 1;
+      if (!b.approxDate) return -1;
+      return a.approxDate < b.approxDate ? -1 : 1;
     }
     return a.game.name.localeCompare(b.game.name, 'es');
   });

@@ -30,7 +30,9 @@ navegador ──► /api/calendar?month=YYYY-MM ──► Supabase (caché) ─�
   lista. Los que llevan más de 12 h sin comprobarse los actualiza antes desde
   IGDB, para que un retraso se vea aunque nadie abra el mes antiguo; si IGDB
   falla, sirve la caché. Solo atiende juegos que ya están en ella; los demás se
-  muestran con el nombre y la carátula guardados en `tracked_games`.
+  muestran con el nombre y la carátula guardados en `tracked_games`. Si al
+  refrescar un mes desaparece de él un juego, se vuelve a comprobar en la
+  siguiente visita sin esperar las 12 h.
 - **`/api/game`** devuelve la ficha de un juego (resumen, géneros, compañías,
   capturas, tráiler), que se abre al pulsar una tarjeta o una fila. Se pide a
   IGDB bajo demanda y se guarda 7 días en `game_details`. Solo atiende juegos
@@ -49,12 +51,14 @@ navegador ──► /api/calendar?month=YYYY-MM ──► Supabase (caché) ─�
 | `index.html`, `styles.css`, `app.js` | Interfaz (sin build ni framework) |
 | `theme-init.js` | Aplica el tema claro u oscuro antes de pintar |
 | `releases.js` | Fecha principal, grupos de Mi lista y orden de fechas de la ficha (funciones puras) |
+| `session-fetch.js` | Corta las consultas a Supabase que saldrían sin sesión |
 | `config.js` | URL y *anon key* públicas de Supabase |
 | `api/calendar.js` | Endpoint del calendario de un mes |
 | `api/games.js` | Endpoint de juegos por id (Mi lista) |
 | `api/game.js` | Endpoint de la ficha de un juego |
 | `lib/igdb.js` | Descarga de IGDB y caché en Supabase |
 | `lib/transform.js` | Transformaciones de datos (funciones puras) |
+| `lib/params.js` | Rechaza parámetros desconocidos en la API |
 | `lib/igdbToken.js` | Token de Twitch, guardado en Supabase |
 | `lib/supabase.js` | Cliente de Supabase con la *service_role key* |
 | `schema.sql` | Tablas y políticas RLS (no se despliega) |
@@ -91,8 +95,8 @@ npm test
 ```
 
 Usan el *test runner* de Node (`node:test`), sin dependencias. Cubren las
-funciones puras de `lib/transform.js` y `releases.js`; no tocan la red ni
-Supabase.
+funciones puras de `lib/transform.js` y `releases.js`, y la caché de
+`lib/igdb.js` contra un Supabase y un IGDB de mentira; no tocan la red.
 
 ## Datos de IGDB a tener en cuenta
 

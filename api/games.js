@@ -1,4 +1,5 @@
 import { getGamesByIds } from '../lib/igdb.js';
+import { hasOnlyParams } from '../lib/params.js';
 
 const MAX_IDS = 200; // el navegador los pide en lotes de este tamaño
 
@@ -9,6 +10,9 @@ const MAX_IDS = 200; // el navegador los pide en lotes de este tamaño
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Método no permitido' });
+  }
+  if (!hasOnlyParams(req.query, ['ids'])) {
+    return res.status(400).json({ error: 'Parámetros no admitidos.' });
   }
 
   const raw = typeof req.query.ids === 'string' ? req.query.ids : '';

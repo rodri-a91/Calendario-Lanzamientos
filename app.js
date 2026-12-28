@@ -11,7 +11,9 @@ if (!window.supabase) {
 }
 
 const { createClient } = window.supabase;
-const db =createClient(window.APP_CONFIG.SUPABASE_URL, window.APP_CONFIG.SUPABASE_ANON_KEY);
+const db = createClient(window.APP_CONFIG.SUPABASE_URL, window.APP_CONFIG.SUPABASE_ANON_KEY, {
+  global: { fetch: createSessionFetch(window.APP_CONFIG.SUPABASE_ANON_KEY) },
+});
 
 // --- Constantes de presentación ---
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
@@ -74,6 +76,8 @@ let detailsById = new Map();   // igdbId -> ficha de /api/game (resumen, género
 let sheetId = null;            // juego cuya ficha está abierta
 let boughtOpen = false;        // grupo "Comprado" de Mi lista desplegado
 const saveQueues = new Map();  // igdbId -> último guardado pendiente de ese juego
+let changeSeq = 0;             // cuenta los cambios de estado hechos aquí…
+const lastChange = new Map();  // …igdbId -> número del último (ver loadTracked)
 
 // Con "reducir movimiento" activado en el sistema, los saltos son instantáneos.
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -110,14 +114,25 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     errEl.textContent = 'No se pudo entrar. Revisa el email y la contraseña.';
     return;
   }
+  e.target.reset(); // que no se queden escritos para cuando se cierre la sesión
   currentUserId = data.user.id;
   showApp();
 });
 
-document.getElementById('logout').addEventListener('click', async () => {
-  await db.auth.signOut();
-  currentUserId = null;
-  show('login');
+// scope local: borra la sesión de este dispositivo aunque no haya red. (Con la
+// versión 2.120.0 el valor por defecto, global, sin red no cierra nada.) Con el
+// token caducado y sin red, supabase-js tarda unos 25 s en rendirse.
+document.getElementById('logout').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  btn.textContent = 'Saliendo…';
+  try {
+    await db.auth.signOut({ scope: 'local' });
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Salir';
+  }
+  endSession();
 });
 
 // --- Modo noche ---
@@ -161,20 +176,24 @@ applyTheme(document.documentElement.dataset.theme);
 // Si la sesión se cierra por otra vía (otra pestaña, refresh token caducado
 // o revocado), volvemos al login en vez de fallar con errores de RLS.
 db.auth.onAuthStateChange((event, session) => {
-  if (event === 'SIGNED_OUT' || (!session && currentUserId)) {
-    currentUserId = null;
-    loadSeq++; // una carga en vuelo ya no debe pintar nada
-    gamesById = new Map();
-    trackedMap = new Map();
-    listGamesById = new Map();
-    listFetched = new Set();
-    loadedMonth = null;
-    trackedLoaded = false;
-    detailsById = new Map();
-    closeSheet();
-    show('login');
-  }
+  if (event === 'SIGNED_OUT' || (!session && currentUserId)) endSession();
 });
+
+// Olvida todo lo del usuario y vuelve al login
+function endSession() {
+  currentUserId = null;
+  loadSeq++; // una carga en vuelo ya no debe pintar nada
+  gamesById = new Map();
+  trackedMap = new Map();
+  listGamesById = new Map();
+  listFetched = new Set();
+  loadedMonth = null;
+  trackedLoaded = false;
+  detailsById = new Map();
+  lastChange.clear();
+  closeSheet();
+  show('login');
+}
 
 function show(which) {
   document.getElementById('login').classList.toggle('hidden', which !== 'login');
@@ -195,13 +214,26 @@ function monthKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
-async function loadAll({ jump = false } = {}) {
+// Mensaje de error con salida: el botón repite la carga (ver el clic en [data-retry])
+const errorHTML = (text) =>
+  `<div class="empty-msg"><p>${text}</p><button type="button" class="ghost" data-retry>Reintentar</button></div>`;
+
+document.getElementById('content').addEventListener('click', (e) => {
+  if (!e.target.closest('[data-retry]')) return;
+  if (state.section === 'list') loadList();
+  else loadAll();
+});
+
+// quiet: recarga con el mes ya en pantalla. No lo quita mientras llega el nuevo
+// y, si falla, se queda.
+async function loadAll({ jump = false, quiet = false } = {}) {
   // Si el usuario cambia de mes antes de que llegue la respuesta,
   // la petición antigua queda obsoleta y no debe pisar a la nueva.
   const seq = ++loadSeq;
   updateMonthNav();
+  document.getElementById('month-picker').value = monthKey(state.date);
   const content = document.getElementById('content');
-  content.innerHTML = '<p class="empty-msg">Cargando…</p>';
+  if (!quiet) content.innerHTML = '<p class="empty-msg">Cargando…</p>';
   try {
     // trackedMap ya se mantiene al día con cada cambio local: solo hace
     // falta pedirlo a Supabase la primera vez de la sesión.
@@ -220,7 +252,9 @@ async function loadAll({ jump = false } = {}) {
   } catch (err) {
     if (seq !== loadSeq) return;
     console.error(err);
-    content.innerHTML = '<p class="empty-msg">No se pudo cargar el calendario.</p>';
+    if (quiet) { showToast(STALE_MSG); return; }
+    loadedMonth = null; // si no, "Hoy" creería que el mes ya está pintado
+    content.innerHTML = errorHTML('No se pudo cargar el calendario.');
   }
 }
 
@@ -230,32 +264,57 @@ async function fetchCalendar(month) {
   return res.json();
 }
 
+const STALE_MSG = 'No se pudo actualizar: ves los datos de antes.';
+const TRACKED_PAGE = 1000; // máximo de filas por petición en Supabase (max-rows)
+
 async function loadTracked() {
-  // Gracias al RLS, esto solo devuelve TUS filas.
   const userId = currentUserId;
-  const { data, error } = await db.from('tracked_games').select('igdb_game_id, status, game_name, cover_image_id');
-  if (userId !== currentUserId) return; // la sesión se cerró mientras tanto
-  if (error) throw error;
-  trackedMap = new Map();
-  for (const row of data) {
-    trackedMap.set(row.igdb_game_id, { status: row.status, name: row.game_name, coverImageId: row.cover_image_id });
+  // Lo que se esté guardando, primero; y lo que cambies mientras llega la
+  // respuesta manda sobre ella, que ya será vieja.
+  await Promise.allSettled([...saveQueues.values()]);
+  const since = changeSeq;
+
+  // Gracias al RLS, esto solo devuelve TUS filas.
+  const rows = [];
+  for (let from = 0; ; from += TRACKED_PAGE) {
+    const { data, error } = await db.from('tracked_games')
+      .select('igdb_game_id, status, game_name, cover_image_id')
+      .order('igdb_game_id')
+      .range(from, from + TRACKED_PAGE - 1);
+    if (userId !== currentUserId) return; // la sesión se cerró mientras tanto
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < TRACKED_PAGE) break;
   }
+
+  const fresh = new Map();
+  for (const row of rows) {
+    fresh.set(row.igdb_game_id, { status: row.status, name: row.game_name, coverImageId: row.cover_image_id });
+  }
+  for (const [id, seq] of lastChange) {
+    if (seq <= since) continue;
+    if (trackedMap.has(id)) fresh.set(id, trackedMap.get(id));
+    else fresh.delete(id);
+  }
+  trackedMap = fresh;
   trackedLoaded = true;
 }
 
 // Mi lista: pide a /api/games los juegos seguidos que aún no tenemos
 // (con todas sus fechas, sean del mes que sean) y pinta la lista.
-async function loadList() {
+// quiet: como en loadAll.
+async function loadList({ quiet = false } = {}) {
   const seq = ++loadSeq;
   const content = document.getElementById('content');
+  const showLoading = () => { if (!quiet) content.innerHTML = '<p class="empty-msg">Cargando…</p>'; };
   try {
     if (!trackedLoaded) {
-      content.innerHTML = '<p class="empty-msg">Cargando…</p>';
+      showLoading();
       await loadTracked();
     }
     const missing = myIds().filter((id) => !listFetched.has(id));
     if (missing.length) {
-      content.innerHTML = '<p class="empty-msg">Cargando…</p>';
+      showLoading();
       const chunks = [];
       for (let i = 0; i < missing.length; i += 200) chunks.push(missing.slice(i, i + 200));
       const results = await Promise.all(chunks.map(fetchGames));
@@ -267,7 +326,8 @@ async function loadList() {
   } catch (err) {
     if (seq !== loadSeq) return;
     console.error(err);
-    content.innerHTML = '<p class="empty-msg">No se pudo cargar tu lista.</p>';
+    if (quiet) { showToast(STALE_MSG); return; }
+    content.innerHTML = errorHTML('No se pudo cargar tu lista.');
   }
 }
 
@@ -344,9 +404,6 @@ function scrollToDay(iso, behavior = scrollMode()) {
 }
 
 function render() {
-  // Etiquetas de la cabecera
-  document.getElementById('month-picker').value = monthKey(state.date);
-
   // Repintar destruye los botones: si el foco estaba en uno de estado
   // (teclado), lo devolvemos al mismo botón de la tarjeta nueva.
   const focused = document.activeElement?.closest?.('#content button[data-action]');
@@ -678,9 +735,23 @@ sheet.addEventListener('close', () => {
   if (lightbox.open) lightbox.close();
 });
 
+// ¿Cae fuera de la ficha? El <dialog> también es el target al tocar su margen
+// interior, así que hay que mirar las coordenadas.
+function outsideSheet(e) {
+  const r = sheet.getBoundingClientRect();
+  return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+}
+
+// Tiene que empezar y acabar fuera: soltar ahí al seleccionar texto no la cierra.
+let pressedOutside = false;
+sheet.addEventListener('pointerdown', (e) => { pressedOutside = e.target === sheet && outsideSheet(e); });
+
 sheet.addEventListener('click', (e) => {
-  // Fondo (el propio <dialog>, fuera de su contenido) o la ✕
-  if (e.target === sheet || e.target.closest('#sheet-close')) { closeSheet(); return; }
+  if (e.target.closest('#sheet-close')) { closeSheet(); return; }
+  if (e.target === sheet) {
+    if (pressedOutside && outsideSheet(e)) closeSheet();
+    return;
+  }
   // Captura: al visor. Con Ctrl/Cmd/Mayús se deja abrir en otra pestaña.
   const shot = e.target.closest('.shots a');
   if (shot && !(e.ctrlKey || e.metaKey || e.shiftKey)) {
@@ -849,7 +920,8 @@ function sheetHTML(game, details) {
       const parts = [['normally', 'normal'], ['hastily', 'rápido'], ['completely', 'al 100 %']]
         .filter(([k]) => ttb[k] != null)
         .map(([k, label]) => `<span><strong>${ttb[k]} h</strong> ${label}</span>`);
-      const votes = ttb.count === 1 ? '1 jugador' : `${ttb.count} jugadores`;
+      const count = Number(ttb.count) || 0; // las fichas ya cacheadas traen el dato sin convertir
+      const votes = count === 1 ? '1 jugador' : `${count} jugadores`;
       html += `<h3>Duración</h3><div class="ttb">${parts.join('')}<span class="ttb-count">según ${votes} en IGDB</span></div>`;
     }
     const tags = [...details.genres, ...details.modes];
@@ -913,6 +985,7 @@ async function changeStatus(game, status) {
 }
 
 function setLocalStatus(game, status) {
+  lastChange.set(game.igdbId, ++changeSeq);
   if (status) trackedMap.set(game.igdbId, { status, name: game.name, coverImageId: game.coverImageId });
   else trackedMap.delete(game.igdbId);
 }
@@ -998,10 +1071,18 @@ const IS_IOS = /iP(hone|ad|od)/.test(navigator.platform) ||
     // "Restablecer" lo vacía; donde no hay selector de mes (Firefox y Safari de
     // escritorio) es un campo de texto y puede llegar cualquier cosa.
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(picker.value)) { picker.value = current; return; }
+    // Al teclear el año, cada cifra dispara "change" ("0002", "0020"…): lo que
+    // quede fuera del rango es un año a medio escribir.
+    if (picker.value < monthKey(MIN_MONTH) || picker.value > monthKey(MAX_MONTH)) {
+      if (IS_IOS) picker.value = current;
+      return;
+    }
     if (picker.value === current) return;
     const [y, m] = picker.value.split('-').map(Number);
     goToMonth(new Date(y, m - 1, 1));
   });
+  // Si se deja a medias, vuelve a enseñar el mes que se está viendo
+  if (!IS_IOS) picker.addEventListener('blur', () => { picker.value = monthKey(state.date); });
 }
 
 // Mi lista: saltar al primer juego de "Me interesa · próximamente".
@@ -1083,14 +1164,16 @@ document.querySelectorAll('[data-scope]').forEach((b) => {
 // La PWA puede pasar días abierta: al volver tras un rato largo recargamos,
 // para ver lo cambiado desde otro dispositivo y las fechas nuevas.
 const AWAY_MS = 60 * 60 * 1000; // 1 hora
-let hiddenAt = 0;
+let hiddenAt = Date.now(); // puede abrirse ya en segundo plano
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
   if (!currentUserId || Date.now() - hiddenAt < AWAY_MS) return;
   trackedLoaded = false;
   listFetched = new Set();
-  if (state.section === 'list') loadList();
-  else loadAll();
+  // Con algo en pantalla, se actualiza por detrás: el móvil suele despertar sin red
+  const painted = !document.querySelector('#content > .empty-msg');
+  if (state.section === 'list') loadList({ quiet: painted });
+  else loadAll({ quiet: painted && loadedMonth === monthKey(state.date) });
 });
 
 // El selector solo ofrece los meses que acepta la API

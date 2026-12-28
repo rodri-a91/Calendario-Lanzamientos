@@ -142,6 +142,27 @@ test('listGroups: misma fecha -> orden alfabético', () => {
   assert.deepEqual(out.released, [[2, '2026-05-01'], [1, '2026-05-01']]);
 });
 
+test('aproximadas: gana la más temprana, y "TBD" solo si no hay otra', () => {
+  const out = summary([
+    game(1, [rel(null, { human: 'TBD', platforms: ['Switch'] }), rel('2027-12-31', { precise: false, human: '2027' }),
+      rel('2027-03-31', { precise: false, human: 'Q1 2027', platforms: ['PC'] })]),
+    game(2, [rel(null, { human: 'TBD' })]),
+  ]);
+  assert.deepEqual(out.approx.map((a) => a[1]), ['Q1 2027', 'TBD']);
+});
+
+test('listGroups: las aproximadas, de la más próxima a la más lejana', () => {
+  const out = groupsSummary(
+    [
+      game(1, [rel('2028-12-31', { precise: false, human: '2028' })], 'A'),
+      game(2, [rel(null, { human: 'TBD' })], 'B'),
+      game(3, [rel('2027-01-31', { precise: false, human: 'Jan 2027' })], 'C'),
+    ],
+    { 1: 'interesado', 2: 'interesado', 3: 'interesado' }
+  );
+  assert.deepEqual(out.upcoming, [[3, 'Jan 2027'], [1, '2028'], [2, 'TBD']]);
+});
+
 // --- sortReleases (ficha) ---
 
 test('sortReleases: exactas por fecha y después las aproximadas', () => {
